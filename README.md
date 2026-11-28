@@ -17,6 +17,18 @@ License         : MIT
 
 ---
 
+## Contents
+
+- [Abstract & Problem Formulation](#abstract--problem-formulation)
+- [Mathematical Framework & Metrics](#mathematical-framework--metrics)
+- [Repository Architecture](#repository-architecture)
+- [Quickstart & Installation](#quickstart--installation)
+- [Experimental Workflow](#experimental-workflow)
+- [Master Runner CLI](#master-runner-cli)
+- [Citation](#citation)
+
+---
+
 ## 🔬 Abstract & Problem Formulation
 
 Text-to-image latent diffusion models are trained on large image-caption collections assembled from diverse sources. This project studies a testable hypothesis: meme-derived facial distortions paired with neutral captions could introduce a measurable distribution shift if such examples appear in sufficient quantity in a training corpus. We use **Organic Memetic Data Pollution (OMDP)** as a working term for this proposed mechanism, not as an established category of dataset contamination. 
