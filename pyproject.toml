@@ -9,9 +9,6 @@ description = "Quantifying Organic Memetic Data Pollution (OMDP) and Morphologic
 readme = "README.md"
 requires-python = ">=3.10"
 license = { text = "MIT" }
-authors = [
-    { name = "Hài Dón", email = "148691850+Thundercok@users.noreply.github.com" }
-]
 keywords = [
     "diffusion-models",
     "data-poisoning",
