@@ -40,24 +40,39 @@ ILS is cosine similarity between a generated image's normalized 512-dimensional 
 
 ~~~text
 kirkification-omdp/
-├── config.yaml
-├── requirements.txt
-├── pyproject.toml
-├── run_pipeline.sh
-├── data/                 # User-provided image cohorts; not bundled
-├── checkpoints/          # Generated LoRA checkpoints
-├── eval_outputs/         # Generated evaluation outputs
-├── results/              # Metrics and audit outputs
-├── figures/              # Generated plots
-└── src/
-    ├── 01_synthesize_kirk.py
-    ├── 02_metrics.py
-    ├── 03_mix_datasets.py
-    ├── 04_train_lora.py
-    ├── 05_generate_eval.py
-    ├── 06_sanitizer_filter.py
-    ├── 07_plot_results.py
-    └── utils/
+~~~text
+kirkification-omdp/
+├── config.yaml               # Master experimental hyperparameters & path configuration
+├── pyproject.toml            # Package metadata, optional ML deps, and `omdp` CLI entry point
+├── requirements.txt          # Full CLI + ML dependencies
+├── run_pipeline.sh           # Thin shell wrapper forwarding legacy flags to `omdp`
+├── data/                     # User-provided image cohorts; not bundled
+│   ├── clean/                # Clean portrait images and benign .txt captions
+│   ├── poisoned/             # Transformed ("Kirkified") images
+│   ├── reference_target/     # Reference portraits for ArcFace comparison
+│   ├── mixed/                # Controlled mixture splits across alpha tiers
+│   └── sanitized/            # Filtered output from the FPR filtering experiment
+├── checkpoints/              # Generated LoRA checkpoints
+├── eval_outputs/             # Generated evaluation outputs
+├── results/                  # Metrics and audit outputs
+├── figures/                  # Generated plots
+├── src/omdp/
+│   ├── cli.py                # Unified Typer + Rich CLI (`omdp`) with lazy ML imports
+│   ├── config.py             # Typed Pydantic v2 config schema & YAML validator
+│   ├── logging.py            # Rich-integrated logging
+│   ├── metrics.py            # FPR, ILS, and Clean-FID evaluators
+│   ├── pipeline/
+│   │   ├── synthesize.py     # Morphological face-shrinking & Poisson blending pipeline
+│   │   ├── mix.py            # Controlled dataset contamination mixer with metadata.jsonl
+│   │   ├── train.py          # HuggingFace Diffusers LoRA training wrapper
+│   │   ├── evaluate.py       # Batch inference across neutral prompt banks and fixed seeds
+│   │   ├── sanitize.py       # Outlier-rejection filtering experiment (mu - k*sigma)
+│   │   └── plot.py           # Plotting scripts (dose-response, violin drift, visual grids)
+│   └── utils/
+│       ├── landmarks.py      # MediaPipe 468 landmark index constants
+│       ├── common.py         # Filesystem, seed, and lazy device helpers
+│       └── mock_data.py      # Synthetic facial generator for smoke testing
+└── tests/                    # Pytest suite for CLI, config validation, and mixing logic
 ~~~
 
 ## Setup
@@ -73,10 +88,21 @@ python -m pip install --upgrade pip
 python -m pip install -r requirements.txt
 ~~~
 
-For development tools, install the optional group declared in pyproject.toml:
+Install the CLI with the full ML stack and dev tools, or the lightweight CLI-only group declared in `pyproject.toml`:
 
 ~~~bash
+# Full ML stack + dev tools
+python -m pip install -e ".[ml,dev]"
+# OR lightweight CLI-only install (status/config/mixing/tests)
 python -m pip install -e ".[dev]"
+~~~
+
+Inspect the workspace and validate configuration:
+
+~~~bash
+omdp --help
+omdp config validate
+omdp status
 ~~~
 
 The first real run may download model weights, including Stable Diffusion 1.5 and the configured InsightFace model. Check model licenses and access conditions before downloading.
@@ -93,9 +119,11 @@ The repository does not bundle these image datasets. Use images you have permiss
 
 ## Run
 
-Start with the synthetic smoke-test path:
+Start with the synthetic smoke-test path (no model or dataset downloads):
 
 ~~~bash
+omdp smoke-test
+# Or legacy wrapper:
 ./run_pipeline.sh --smoke-test
 ~~~
 
@@ -103,17 +131,20 @@ The smoke test generates synthetic portraits and exercises selected preprocessin
 
 Run individual stages with:
 
+All stages are exposed as subcommands on the unified `omdp` CLI (every command accepts `--config/-c`):
+
 ~~~bash
-./run_pipeline.sh --step 1  # Synthesize transformed portraits
-./run_pipeline.sh --step 2  # Compute baseline metrics
-./run_pipeline.sh --step 3  # Build controlled mixtures
-./run_pipeline.sh --step 4  # Train LoRA adapters
-./run_pipeline.sh --step 5  # Generate and evaluate portraits
-./run_pipeline.sh --step 6  # Apply the FPR filtering experiment
-./run_pipeline.sh --step 7  # Render figures
+omdp synthesize --config config.yaml                                        # Step 1: Synthesize transformed portraits
+omdp metrics data/clean --out-json results/clean_baseline.json              # Step 2: Compute baseline metrics
+omdp mix --config config.yaml                                               # Step 3: Build controlled mixtures
+omdp train --data-dir data/mixed/alpha_0.05 --output-dir checkpoints/lora_alpha_0.05  # Step 4: Train one LoRA adapter
+omdp train --all-alphas                                                     # Step 4: Train all alpha splits
+omdp eval --config config.yaml                                              # Step 5: Generate and evaluate portraits
+omdp sanitize --input-dir data/mixed/alpha_0.10 --sanitized-dir data/sanitized --out-json results/sanitizer_audit.json  # Step 6: Apply FPR filtering
+omdp plot --config config.yaml                                              # Step 7: Render figures
 ~~~
 
-The full pipeline is available through ./run_pipeline.sh --all, but it is not a quick validation command: it includes LoRA training and inference.
+The full pipeline is available through `omdp run` (or legacy `./run_pipeline.sh --all`), and ranges can be run with `omdp run --from-step 1 --to-step 3`. It is not a quick validation command: it includes LoRA training and inference.
 
 ## Compute and cost profile
 
